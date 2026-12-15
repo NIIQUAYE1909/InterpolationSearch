@@ -1,4 +1,21 @@
+# Build outputs & IDE caches
 build/
 *.exe
 *.o
+*.obj
+*.a
 .vs/
+CMakeFiles/
+CMakeCache.txt
+
+# Report, presentation & submission packages
+Report/
+Presentation/
+*.docx
+*.pptx
+*.pdf
+*.zip
+
+# Office temporary lock files
+~$*
+

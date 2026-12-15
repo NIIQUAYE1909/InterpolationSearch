@@ -1,7 +1,6 @@
 // main.cpp - Interpolation Search Visualiser (CE/DS 373, Group 9)
 // GUI: raylib + raygui (dark theme, custom-drawn widgets). Language: C++17.
 #include <algorithm>
-#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <sstream>
@@ -21,7 +20,6 @@ namespace {
 // ---------- constants and palette ----------
 const std::vector<int> kDefaultData = {3, 8, 14, 21, 27, 35, 42, 50, 58, 66, 73, 81, 90, 97};
 const int kDefaultTarget = 66;
-const std::size_t kMaxItems = 100;
 const int kW = 1200, kH = 740;
 
 const Color kBg = {15, 23, 42, 255}, kPanel = {30, 41, 59, 255}, kPanel2 = {51, 65, 85, 255};
@@ -30,6 +28,8 @@ const Color kRange = {59, 130, 246, 255}, kDiscard = {71, 85, 105, 255}, kProbe 
 const Color kFound = {34, 197, 94, 255}, kTargetC = {250, 204, 21, 255}, kAccent = {99, 102, 241, 255};
 
 Font gFont, gBold;
+Texture2D gLogo{}, gUmatLogo{};
+bool gHasLogo = false, gHasUmatLogo = false;
 
 // ---------- drawing helpers ----------
 void text(const std::string& s, float x, float y, float size, Color c, bool bold = false) {
@@ -76,27 +76,6 @@ std::string joinData(const std::vector<int>& v) {
     return s;
 }
 
-// Parses whole numbers separated by commas/spaces; returns false and sets `error` on bad input.
-bool parseNumbers(const std::string& txt, std::vector<int>& out, std::string& error) {
-    out.clear();
-    std::string cleaned = txt;
-    for (char& ch : cleaned) if (ch == ',' || ch == ';') ch = ' ';
-    std::istringstream in(cleaned);
-    std::string token;
-    while (in >> token) {
-        char* end = nullptr;
-        long value = std::strtol(token.c_str(), &end, 10);
-        if (*end != '\0' || value > 1000000000L || value < -1000000000L) {
-            error = "Invalid number '" + token + "' (use whole numbers within +-1,000,000,000)";
-            return false;
-        }
-        out.push_back(static_cast<int>(value));
-        if (out.size() > kMaxItems) { error = "Too many elements (maximum " + std::to_string(kMaxItems) + ")"; return false; }
-    }
-    if (out.empty()) { error = "Dataset is empty"; return false; }
-    return true;
-}
-
 // ---------- application state ----------
 struct App {
     std::vector<int> data = kDefaultData;
@@ -106,7 +85,7 @@ struct App {
     bool built = false, running = false, finished = false, sliderDrag = false;
     float speed = 4.0f;        // 1 (slow) .. 10 (fast)
     double timer = 0.0;
-    char dataBuf[512], targetBuf[16];
+    char dataBuf[2048], targetBuf[32];
     bool dataEdit = false, targetEdit = false;
     std::string status = "Ready", notice, operation = "Press Start or Step to begin.", result;
 
@@ -133,11 +112,13 @@ struct App {
     void applyCustom() {
         std::vector<int> values;
         std::string error;
-        if (!parseNumbers(dataBuf, values, error)) { notice = "Error: " + error; return; }
+        if (!parseDataset(dataBuf, values, error)) { notice = "Error: " + error; return; }
+        int target = 0;
+        if (!parseTarget(targetBuf, target, error)) { notice = "Error: " + error; return; }
         bool wasSorted = isSortedAscending(values);
         if (!wasSorted) insertionSort(values);  // documented preprocessing: the search needs sorted data
         notice = wasSorted ? "" : "Input was unsorted, so it was sorted first (interpolation search needs sorted data).";
-        setData(values, std::atoi(targetBuf));
+        setData(values, target);
     }
     void randomize() {
         static std::mt19937 rng{std::random_device{}()};
@@ -153,20 +134,18 @@ struct App {
     }
     bool build() {
         if (built) return true;
-        std::string t = targetBuf;
-        char* end = nullptr;
-        long target = std::strtol(t.c_str(), &end, 10);
-        if (t.empty() || *end != '\0') { notice = "Error: target must be a whole number"; return false; }
-        std::vector<int> values;
         std::string error;
-        if (!parseNumbers(dataBuf, values, error)) { notice = "Error: " + error; return false; }
-        if (!isSortedAscending(values)) insertionSort(values);
-        data = values;
-        trace.clear();
-        interpolationSearch(data, static_cast<int>(target), &trace);
+        int target = 0;
+        if (!parseTarget(targetBuf, target, error)) { notice = "Error: " + error; return false; }
+        std::vector<int> values;
+        if (!parseDataset(dataBuf, values, error)) { notice = "Error: " + error; return false; }
+        bool wasSorted = isSortedAscending(values);
+        if (!wasSorted) insertionSort(values);
+        setData(values, target);
+        interpolationSearch(data, target, &trace);
         current = -1;
         built = true;
-        notice = "";
+        notice = wasSorted ? "" : "Input was unsorted, so it was sorted first (interpolation search needs sorted data).";
         return true;
     }
     void advance() {
@@ -203,9 +182,9 @@ void drawChart(App& app, Rectangle card) {
     auto heightOf = [&](float v) { return minH + (v - lo) / span * (maxH - minH); };
 
     // dashed target line: shows where the searched value sits relative to the data
-    char* end = nullptr;
-    long tv = std::strtol(app.targetBuf, &end, 10);
-    bool validTarget = app.targetBuf[0] != '\0' && *end == '\0';
+    int tv = 0;
+    std::string targetError;
+    bool validTarget = parseTarget(app.targetBuf, tv, targetError);
     float lineY = 0;
     if (validTarget) {
         lineY = baseline - heightOf(std::max(lo, std::min(hi, static_cast<float>(tv))));
@@ -246,6 +225,49 @@ void drawChart(App& app, Rectangle card) {
         Rectangle pill = {px, lineY - 30, w, 24};
         roundRect(pill, 12, Fade(kBg, 0.9f));
         textCentered(label, pill.x + w / 2, pill.y + 3, 15, kTargetC, true);
+    }
+}
+
+void loadLogo() {
+    const std::string appDir = GetApplicationDirectory();
+    auto loadOne = [&](const char* file, Texture2D& tex, bool& flag, bool setIcon) {
+        const std::string candidates[] = {appDir + "assets/" + file, std::string("assets/") + file,
+                                          std::string("Source_Code/assets/") + file,
+                                          std::string("../Source_Code/assets/") + file};
+        for (const std::string& p : candidates) {
+            if (!FileExists(p.c_str())) continue;
+            Image img = LoadImage(p.c_str());
+            if (img.data) {
+                if (setIcon) SetWindowIcon(img);
+                tex = LoadTextureFromImage(img);
+                if (tex.id != 0) {
+                    SetTextureFilter(tex, TEXTURE_FILTER_BILINEAR);
+                    flag = true;
+                }
+                UnloadImage(img);
+                return;
+            }
+        }
+    };
+    loadOne("app_logo.png", gLogo, gHasLogo, true);
+    loadOne("umat_logo.png", gUmatLogo, gHasUmatLogo, false);
+}
+
+void drawLogo(Rectangle r) {
+    if (gHasLogo) {
+        DrawTexturePro(gLogo, {0, 0, static_cast<float>(gLogo.width), static_cast<float>(gLogo.height)}, r, {0, 0},
+                       0.0f, WHITE);
+        return;
+    }
+    roundRect(r, 10, kBg);
+    DrawRectangleRoundedLinesEx(r, 0.22f, 8, 1.5f, kAccent);
+    const Color cols[] = {kDiscard, kRange, kProbe, kFound};
+    const float heights[] = {0.26f, 0.42f, 0.58f, 0.72f};
+    float bw = r.width * 0.14f, gap = r.width * 0.06f;
+    float x0 = r.x + r.width * 0.13f, base = r.y + r.height * 0.84f;
+    for (int i = 0; i < 4; ++i) {
+        float h = r.height * heights[i];
+        roundRect({x0 + i * (bw + gap), base - h, bw, h}, 2.5f, cols[i]);
     }
 }
 
@@ -294,6 +316,7 @@ int main() {
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
     InitWindow(kW, kH, "Interpolation Search Visualiser - Group 9");
     SetTargetFPS(60);
+    loadLogo();
     loadFonts();
     styleGui();
     App app;
@@ -308,8 +331,15 @@ int main() {
         // header
         DrawRectangle(0, 0, kW, 70, kPanel);
         DrawRectangle(0, 0, 8, 70, kAccent);
-        text("Interpolation Search", 28, 8, 30, kText, true);
-        text("Group 9  |  CE/DS 373  |  Data Structures and Algorithms", 30, 44, 15, kMuted);
+        drawLogo({22, 12, 46, 46});
+        text("Interpolation Search", 80, 8, 30, kText, true);
+        text("University of Mines and Technology (UMaT)  |  Group 9  |  CE/DS 373", 82, 44, 15, kMuted);
+        if (gHasUmatLogo) {
+            roundRect({kW - 226.0f, 11, 48, 48}, 10, Fade(WHITE, 0.92f));
+            DrawTexturePro(gUmatLogo,
+                           {0, 0, static_cast<float>(gUmatLogo.width), static_cast<float>(gUmatLogo.height)},
+                           {kW - 223.0f, 14, 42, 42}, {0, 0}, 0.0f, WHITE);
+        }
         Rectangle pill = {kW - 28.0f - 140, 20, 140, 30};
         roundRect(pill, 15, statusColour(app.status));
         textCentered(app.status, pill.x + 70, pill.y + 4, 18, WHITE, true);
@@ -393,6 +423,8 @@ int main() {
 
         EndDrawing();
     }
+    if (gHasLogo) UnloadTexture(gLogo);
+    if (gHasUmatLogo) UnloadTexture(gUmatLogo);
     CloseWindow();
     return 0;
 }
