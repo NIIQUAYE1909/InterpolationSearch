@@ -7,7 +7,10 @@
 ================================================================================
 
 PROJECT TITLE     : Interpolation Search Algorithm & Interactive Visualiser
+SCHOOL            : University of Mines and Technology (UMaT), Tarkwa
+DEPARTMENT        : Computing and Data Analytics
 COURSE            : CE/DS 373 - Data Structures and Algorithms (Searching)
+LECTURER          : Emmanuel Asante
 GROUP             : Group 9
 LANGUAGE / STD    : C++17 (GCC 9+, Clang 10+, or MSVC 2019+)
 GUI FRAMEWORK     : raylib 5.5 + raygui 4.0 (auto-fetched via CMake)
@@ -17,14 +20,14 @@ LOGO & APP ICON   : Source_Code/assets/app_logo.png, app_icon.ico, app.rc, umat_
 --------------------------------------------------------------------------------
 1. GROUP MEMBERS
 --------------------------------------------------------------------------------
-Fill in all group member details prior to final submission:
-
   No.  Full Name                                Index Number
   ---  ---------------------------------------  -------------------
-  1    <Member 1 Full Name>                     <Index Number>
-  2    <Member 2 Full Name>                     <Index Number>
-  3    <Member 3 Full Name>                     <Index Number>
-  4    <Member 4 Full Name>                     <Index Number>
+  1    Mortson Evangelina Nyanyuie              SRI.41.008.098.24
+  2    Daniel Yaw Dadzie                        SRI.41.008.063.24
+  3    Ahenkan Poku Adusei                      SRI.41.008.005.24
+  4    Awuah Micheal Baffour                    SRI.41.008.046.24
+  5    Nii Quaye Kingsley Asare                 SRI.41.008.102.24
+  6    Annan Mensah Fred                        SRI.41.008.032.24
 
 --------------------------------------------------------------------------------
 2. PROJECT OVERVIEW
@@ -200,9 +203,9 @@ Known Limitations:
     index / low / high markers hide when n > 30 to avoid overlapping text.
 
 Pre-Submission Action Items (for Group 9):
-  [ ] Fill in all member names and index numbers in Section 1 above.
+  [ ] Fill in Programme name on the Report cover page and actual member
+      contributions/signatures in Group_Contributions.docx.
   [ ] Verify build and execution on a second computer using Section 5 steps.
   [ ] Confirm Report/, Presentation/, Screenshots/, and Group_Contributions.docx
-      are populated, rename root folder to Group09_InterpolationSearch, and
-      archive as Group09_InterpolationSearch.zip before submission.
+      are populated inside Group09_InterpolationSearch.zip before uploading.
 ================================================================================
