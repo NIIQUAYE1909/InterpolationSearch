@@ -1,9 +1,28 @@
 // interpolation_search.cpp - implementation of the core algorithms.
 #include "interpolation_search.hpp"
 
+#include <cctype>
+#include <cerrno>
+#include <cstdlib>
+#include <sstream>
 #include <stdexcept>
 
 namespace isearch {
+
+namespace {
+
+bool parseBoundedInt(const std::string& token, int& out) {
+    if (token.empty() || std::isspace(static_cast<unsigned char>(token.front()))) return false;
+    errno = 0;
+    char* end = nullptr;
+    long long value = std::strtoll(token.c_str(), &end, 10);
+    if (end == token.c_str() || errno == ERANGE || *end != '\0') return false;
+    if (value < kMinElementValue || value > kMaxElementValue) return false;
+    out = static_cast<int>(value);
+    return true;
+}
+
+}  // namespace
 
 bool isSortedAscending(const std::vector<int>& arr) {
     for (std::size_t i = 1; i < arr.size(); ++i) {
@@ -22,6 +41,54 @@ void insertionSort(std::vector<int>& arr) {
         }
         arr[j] = key;
     }
+}
+
+bool parseDataset(const std::string& text, std::vector<int>& out, std::string& error, std::size_t maxItems) {
+    out.clear();
+    std::string cleaned = text;
+    for (char& ch : cleaned) {
+        if (ch == ',' || ch == ';') ch = ' ';
+    }
+    std::istringstream in(cleaned);
+    std::string token;
+    while (in >> token) {
+        int value = 0;
+        if (!parseBoundedInt(token, value)) {
+            error = "Invalid number '" + token + "' (use whole numbers within +-1,000,000,000)";
+            out.clear();
+            return false;
+        }
+        if (out.size() >= maxItems) {
+            error = "Too many elements (maximum " + std::to_string(maxItems) + ")";
+            out.clear();
+            return false;
+        }
+        out.push_back(value);
+    }
+    if (out.empty()) {
+        error = "Dataset is empty";
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool parseTarget(const std::string& text, int& out, std::string& error) {
+    std::size_t first = 0;
+    while (first < text.size() && std::isspace(static_cast<unsigned char>(text[first]))) ++first;
+    std::size_t last = text.size();
+    while (last > first && std::isspace(static_cast<unsigned char>(text[last - 1]))) --last;
+    std::string trimmed = text.substr(first, last - first);
+    if (trimmed.empty()) {
+        error = "Target cannot be empty";
+        return false;
+    }
+    if (!parseBoundedInt(trimmed, out)) {
+        error = "Invalid target '" + trimmed + "' (use a whole number within +-1,000,000,000)";
+        return false;
+    }
+    error.clear();
+    return true;
 }
 
 SearchResult interpolationSearch(const std::vector<int>& arr, int target,

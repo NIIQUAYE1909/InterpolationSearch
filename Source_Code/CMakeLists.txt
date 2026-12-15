@@ -6,6 +6,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
+if(MINGW)
+  add_link_options(-static -static-libgcc -static-libstdc++)
+endif()
 
 # Core algorithm library (no GUI dependency)
 add_library(isearch src/interpolation_search.cpp)
@@ -27,7 +30,15 @@ if(BUILD_GUI)
   FetchContent_Declare(raygui GIT_REPOSITORY https://github.com/raysan5/raygui.git GIT_TAG 4.0 GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(raylib raygui)
 
-  add_executable(interpolation_gui src/main.cpp)
+  set(GUI_SOURCES src/main.cpp)
+  if(WIN32)
+    list(APPEND GUI_SOURCES assets/app.rc)
+  endif()
+  add_executable(interpolation_gui ${GUI_SOURCES})
   target_include_directories(interpolation_gui PRIVATE ${raygui_SOURCE_DIR}/src)
   target_link_libraries(interpolation_gui PRIVATE isearch raylib)
+  add_custom_command(TARGET interpolation_gui POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+            "$<TARGET_FILE_DIR:interpolation_gui>/assets")
 endif()

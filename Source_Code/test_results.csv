@@ -1,17 +1,31 @@
 Test case,Input,Expected,Actual,Result
-"Random sorted, middle","[3,8,14,21,27,35,... n=10] t=27","4",4,PASS
-"Target at first position","[3,8,14,21,27] t=3","0",0,PASS
-"Target at last position","[3,8,14,21,27] t=27","4",4,PASS
-"Absent (inside range)","[3,8,14,21,27] t=15","-1",-1,PASS
-"Absent (below minimum)","[3,8,14,21,27] t=-5","-1",-1,PASS
-"Absent (above maximum)","[3,8,14,21,27] t=99","-1",-1,PASS
-"Empty dataset","[] t=5","-1",-1,PASS
-"Single element, present","[7] t=7","0",0,PASS
-"Single element, absent","[7] t=8","-1",-1,PASS
-"Duplicates (any index ok)","[1,2,2,2,5] t=2","1/2/3",1,PASS
-"All values equal","[4,4,4,4] t=4","0/1/2/3",0,PASS
-"Negative values","[-40,-17,-3,0,12] t=-17","1",1,PASS
-"Large (100,000), present","[0,2,4,6,8,10,... n=100000] t=123456","61728",61728,PASS
-"Large (100,000), absent","[0,2,4,6,8,10,... n=100000] t=123457","-1",-1,PASS
-"Skewed (powers of 2)","[1,2,4,8,16,32,... n=30] t=1048576","20",20,PASS
-"Unsorted input rejected","[5,1,4] t=4","rejected",rejected,PASS
+"Sorted dataset, middle","[3,8,14,21,27,35,... n=10] t=27","4","4",PASS
+"Random sorted (PRNG), present","[-90,-82,-76,-74,-66,-23,... n=25] t=116","12","12",PASS
+"Random sorted (PRNG), absent","[-90,-82,-76,-74,-66,-23,... n=25] t=117","-1","-1",PASS
+"Target at first position","[3,8,14,21,27] t=3","0","0",PASS
+"Target at last position","[3,8,14,21,27] t=27","4","4",PASS
+"Absent (inside range)","[3,8,14,21,27] t=15","-1","-1",PASS
+"Absent (below minimum)","[3,8,14,21,27] t=-5","-1","-1",PASS
+"Absent (above maximum)","[3,8,14,21,27] t=99","-1","-1",PASS
+"Empty dataset","[] t=5","-1","-1",PASS
+"Single element, present","[7] t=7","0","0",PASS
+"Single element, absent","[7] t=8","-1","-1",PASS
+"Duplicates (any index ok)","[1,2,2,2,5] t=2","1/2/3","1",PASS
+"All values equal","[4,4,4,4] t=4","0/1/2/3","0",PASS
+"Negative values","[-40,-17,-3,0,12] t=-17","1","1",PASS
+"Large (100,000), present","[0,2,4,6,8,10,... n=100000] t=123456","61728","61728",PASS
+"Large (100,000), absent","[0,2,4,6,8,10,... n=100000] t=123457","-1","-1",PASS
+"Skewed (powers of 2)","[1,2,4,8,16,32,... n=30] t=1048576","20","20",PASS
+"Unsorted input rejected","[5,1,4] t=4","rejected","rejected",PASS
+"Reverse-sorted rejected","[50,40,30,20,10] t=20","rejected","rejected",PASS
+"Reverse-sorted preprocessed","[50,40,30,20,10] t=20","1","1",PASS
+"Invalid dataset: empty","''","rejected","rejected",PASS
+"Invalid dataset: non-numeric","'3, abc, 9'","rejected","rejected",PASS
+"Invalid dataset: decimal","'3, 4.5, 9'","rejected","rejected",PASS
+"Invalid dataset: out of range","'3, 1000000001'","rejected","rejected",PASS
+"Invalid dataset: >100 items","101 elements","rejected","rejected",PASS
+"Valid dataset: mixed delimiters","' -10, 0 ; 10 '","accepted","accepted",PASS
+"Invalid target: empty","t='   '","rejected","rejected",PASS
+"Invalid target: non-numeric","t='xyz'","rejected","rejected",PASS
+"Invalid target: out of range","t='9999999999'","rejected","rejected",PASS
+"Valid target: whitespace trimmed","t=' -42 '","accepted","accepted",PASS
