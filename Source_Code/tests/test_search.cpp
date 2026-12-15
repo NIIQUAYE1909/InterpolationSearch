@@ -103,11 +103,20 @@ int main() {
         std::vector<int> arr = c.data;
         if (c.preprocessSort) insertionSort(arr);
         try {
-            SearchResult r = interpolationSearch(arr, c.target);
+            std::vector<Step> trace;
+            SearchResult r = interpolationSearch(arr, c.target, c.name == "All values equal" ? &trace : nullptr);
             actual = std::to_string(r.index);
             for (int e : c.expected) if (e == r.index) ok = true;
             // cross-check present/absent against binary search
             ok = ok && ((binarySearch(arr, c.target).index == kNotFound) == (r.index == kNotFound));
+            if (c.name == "All values equal") {
+                bool hasEqualMsg = false, hasDivZero = false;
+                for (const auto& s : trace) {
+                    if (s.message.find("All remaining values equal") != std::string::npos) hasEqualMsg = true;
+                    if (s.message.find("/(4-4)") != std::string::npos) hasDivZero = true;
+                }
+                ok = ok && hasEqualMsg && !hasDivZero;
+            }
         } catch (const std::invalid_argument&) {
             actual = "rejected";
             ok = c.expectError;

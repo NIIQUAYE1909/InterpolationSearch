@@ -112,7 +112,8 @@ SearchResult interpolationSearch(const std::vector<int>& arr, int target,
     // The loop condition also guarantees the target lies inside [arr[low], arr[high]].
     while (low <= high && arr[low] <= target && target <= arr[high]) {
         int pos;
-        if (arr[high] == arr[low]) {
+        const bool equalEndpoints = (arr[high] == arr[low]);
+        if (equalEndpoints) {
             pos = low;  // all remaining values are equal: avoid division by zero
         } else {
             long long offset = (static_cast<long long>(target) - arr[low]) * (high - low) /
@@ -121,11 +122,15 @@ SearchResult interpolationSearch(const std::vector<int>& arr, int target,
         }
         ++comparisons;
         if (trace) {
-            record(pos, kNotDone,
-                   "Probe pos = " + std::to_string(low) + " + (" + std::to_string(target) + "-" +
-                       std::to_string(arr[low]) + ")*(" + std::to_string(high) + "-" + std::to_string(low) +
-                       ")/(" + std::to_string(arr[high]) + "-" + std::to_string(arr[low]) + ") = " +
-                       std::to_string(pos) + ";  arr[" + std::to_string(pos) + "] = " + std::to_string(arr[pos]));
+            const std::string probeMsg =
+                equalEndpoints
+                    ? "All remaining values equal (" + std::to_string(arr[low]) + "): pos = low = " +
+                          std::to_string(pos) + ";  arr[" + std::to_string(pos) + "] = " + std::to_string(arr[pos])
+                    : "Probe pos = " + std::to_string(low) + " + (" + std::to_string(target) + "-" +
+                          std::to_string(arr[low]) + ")*(" + std::to_string(high) + "-" + std::to_string(low) +
+                          ")/(" + std::to_string(arr[high]) + "-" + std::to_string(arr[low]) + ") = " +
+                          std::to_string(pos) + ";  arr[" + std::to_string(pos) + "] = " + std::to_string(arr[pos]);
+            record(pos, kNotDone, probeMsg);
         }
         if (arr[pos] == target) {
             record(pos, pos, "Found " + std::to_string(target) + " at index " + std::to_string(pos));
