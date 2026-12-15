@@ -1,0 +1,17 @@
+Test case,Input,Expected,Actual,Result
+"Random sorted, middle","[3,8,14,21,27,35,... n=10] t=27","4",4,PASS
+"Target at first position","[3,8,14,21,27] t=3","0",0,PASS
+"Target at last position","[3,8,14,21,27] t=27","4",4,PASS
+"Absent (inside range)","[3,8,14,21,27] t=15","-1",-1,PASS
+"Absent (below minimum)","[3,8,14,21,27] t=-5","-1",-1,PASS
+"Absent (above maximum)","[3,8,14,21,27] t=99","-1",-1,PASS
+"Empty dataset","[] t=5","-1",-1,PASS
+"Single element, present","[7] t=7","0",0,PASS
+"Single element, absent","[7] t=8","-1",-1,PASS
+"Duplicates (any index ok)","[1,2,2,2,5] t=2","1/2/3",1,PASS
+"All values equal","[4,4,4,4] t=4","0/1/2/3",0,PASS
+"Negative values","[-40,-17,-3,0,12] t=-17","1",1,PASS
+"Large (100,000), present","[0,2,4,6,8,10,... n=100000] t=123456","61728",61728,PASS
+"Large (100,000), absent","[0,2,4,6,8,10,... n=100000] t=123457","-1",-1,PASS
+"Skewed (powers of 2)","[1,2,4,8,16,32,... n=30] t=1048576","20",20,PASS
+"Unsorted input rejected","[5,1,4] t=4","rejected",rejected,PASS

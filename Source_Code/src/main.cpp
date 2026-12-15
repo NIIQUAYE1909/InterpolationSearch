@@ -1,0 +1,398 @@
+// main.cpp - Interpolation Search Visualiser (CE/DS 373, Group 9)
+// GUI: raylib + raygui (dark theme, custom-drawn widgets). Language: C++17.
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "raylib.h"
+#define RAYGUI_IMPLEMENTATION
+#include "raygui.h"
+
+#include "interpolation_search.hpp"
+
+using namespace isearch;
+
+namespace {
+
+// ---------- constants and palette ----------
+const std::vector<int> kDefaultData = {3, 8, 14, 21, 27, 35, 42, 50, 58, 66, 73, 81, 90, 97};
+const int kDefaultTarget = 66;
+const std::size_t kMaxItems = 100;
+const int kW = 1200, kH = 740;
+
+const Color kBg = {15, 23, 42, 255}, kPanel = {30, 41, 59, 255}, kPanel2 = {51, 65, 85, 255};
+const Color kText = {226, 232, 240, 255}, kMuted = {148, 163, 184, 255};
+const Color kRange = {59, 130, 246, 255}, kDiscard = {71, 85, 105, 255}, kProbe = {251, 146, 60, 255};
+const Color kFound = {34, 197, 94, 255}, kTargetC = {250, 204, 21, 255}, kAccent = {99, 102, 241, 255};
+
+Font gFont, gBold;
+
+// ---------- drawing helpers ----------
+void text(const std::string& s, float x, float y, float size, Color c, bool bold = false) {
+    DrawTextEx(bold ? gBold : gFont, s.c_str(), {x, y}, size, 0.5f, c);
+}
+float textWidth(const std::string& s, float size, bool bold = false) {
+    return MeasureTextEx(bold ? gBold : gFont, s.c_str(), size, 0.5f).x;
+}
+void textCentered(const std::string& s, float cx, float y, float size, Color c, bool bold = false) {
+    text(s, cx - textWidth(s, size, bold) / 2, y, size, c, bold);
+}
+void roundRect(Rectangle r, float radius, Color c) {
+    DrawRectangleRounded(r, std::min(1.0f, 2 * radius / std::min(r.width, r.height)), 10, c);
+}
+Color lerpColor(Color a, Color b, float t) {
+    return {static_cast<unsigned char>(a.r + (b.r - a.r) * t), static_cast<unsigned char>(a.g + (b.g - a.g) * t),
+            static_cast<unsigned char>(a.b + (b.b - a.b) * t), 255};
+}
+std::vector<std::string> wrap(const std::string& s, float size, float maxW) {
+    std::vector<std::string> lines;
+    std::istringstream in(s);
+    std::string word, line;
+    while (in >> word) {
+        std::string t = line.empty() ? word : line + " " + word;
+        if (textWidth(t, size) > maxW && !line.empty()) { lines.push_back(line); line = word; }
+        else line = t;
+    }
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+// Rounded button with hover/press feedback; returns true when clicked.
+bool button(Rectangle r, const char* label, Color base, bool enabled = true) {
+    Vector2 m = GetMousePosition();
+    bool hot = enabled && CheckCollisionPointRec(m, r);
+    Color c = !enabled ? lerpColor(kPanel, base, 0.3f) : hot ? (IsMouseButtonDown(MOUSE_LEFT_BUTTON) ? ColorBrightness(base, -0.2f) : ColorBrightness(base, 0.15f)) : base;
+    roundRect(r, 9, c);
+    textCentered(label, r.x + r.width / 2, r.y + r.height / 2 - 10, 19, enabled ? WHITE : kMuted, true);
+    return hot && IsMouseButtonReleased(MOUSE_LEFT_BUTTON);
+}
+
+std::string joinData(const std::vector<int>& v) {
+    std::string s;
+    for (std::size_t i = 0; i < v.size(); ++i) s += (i ? ", " : "") + std::to_string(v[i]);
+    return s;
+}
+
+// Parses whole numbers separated by commas/spaces; returns false and sets `error` on bad input.
+bool parseNumbers(const std::string& txt, std::vector<int>& out, std::string& error) {
+    out.clear();
+    std::string cleaned = txt;
+    for (char& ch : cleaned) if (ch == ',' || ch == ';') ch = ' ';
+    std::istringstream in(cleaned);
+    std::string token;
+    while (in >> token) {
+        char* end = nullptr;
+        long value = std::strtol(token.c_str(), &end, 10);
+        if (*end != '\0' || value > 1000000000L || value < -1000000000L) {
+            error = "Invalid number '" + token + "' (use whole numbers within +-1,000,000,000)";
+            return false;
+        }
+        out.push_back(static_cast<int>(value));
+        if (out.size() > kMaxItems) { error = "Too many elements (maximum " + std::to_string(kMaxItems) + ")"; return false; }
+    }
+    if (out.empty()) { error = "Dataset is empty"; return false; }
+    return true;
+}
+
+// ---------- application state ----------
+struct App {
+    std::vector<int> data = kDefaultData;
+    std::vector<Step> trace;
+    std::vector<Color> shown;  // current (animated) bar colours
+    int current = -1;          // index into trace of the step being displayed
+    bool built = false, running = false, finished = false, sliderDrag = false;
+    float speed = 4.0f;        // 1 (slow) .. 10 (fast)
+    double timer = 0.0;
+    char dataBuf[512], targetBuf[16];
+    bool dataEdit = false, targetEdit = false;
+    std::string status = "Ready", notice, operation = "Press Start or Step to begin.", result;
+
+    App() { setData(kDefaultData, kDefaultTarget); }
+
+    void setData(std::vector<int> values, int target) {
+        data = std::move(values);
+        std::strncpy(dataBuf, joinData(data).c_str(), sizeof(dataBuf) - 1);
+        dataBuf[sizeof(dataBuf) - 1] = '\0';
+        std::strncpy(targetBuf, std::to_string(target).c_str(), sizeof(targetBuf) - 1);
+        targetBuf[sizeof(targetBuf) - 1] = '\0';
+        reset();
+    }
+    void reset() {
+        trace.clear();
+        shown.clear();
+        current = -1;
+        built = running = finished = false;
+        timer = 0.0;
+        status = "Ready";
+        operation = "Press Start or Step to begin.";
+        result.clear();
+    }
+    void applyCustom() {
+        std::vector<int> values;
+        std::string error;
+        if (!parseNumbers(dataBuf, values, error)) { notice = "Error: " + error; return; }
+        bool wasSorted = isSortedAscending(values);
+        if (!wasSorted) insertionSort(values);  // documented preprocessing: the search needs sorted data
+        notice = wasSorted ? "" : "Input was unsorted, so it was sorted first (interpolation search needs sorted data).";
+        setData(values, std::atoi(targetBuf));
+    }
+    void randomize() {
+        static std::mt19937 rng{std::random_device{}()};
+        std::size_t n = 10 + rng() % 11;
+        std::vector<int> values;
+        while (values.size() < n) {
+            int v = static_cast<int>(rng() % 250) - 50;
+            if (std::find(values.begin(), values.end(), v) == values.end()) values.push_back(v);
+        }
+        insertionSort(values);
+        notice = "";
+        setData(values, values[rng() % values.size()]);
+    }
+    bool build() {
+        if (built) return true;
+        std::string t = targetBuf;
+        char* end = nullptr;
+        long target = std::strtol(t.c_str(), &end, 10);
+        if (t.empty() || *end != '\0') { notice = "Error: target must be a whole number"; return false; }
+        std::vector<int> values;
+        std::string error;
+        if (!parseNumbers(dataBuf, values, error)) { notice = "Error: " + error; return false; }
+        if (!isSortedAscending(values)) insertionSort(values);
+        data = values;
+        trace.clear();
+        interpolationSearch(data, static_cast<int>(target), &trace);
+        current = -1;
+        built = true;
+        notice = "";
+        return true;
+    }
+    void advance() {
+        if (!built || finished) return;
+        if (current + 1 < static_cast<int>(trace.size())) ++current;
+        const Step& s = trace[current];
+        operation = s.message;
+        if (s.found != kNotDone) {
+            finished = true;
+            running = false;
+            status = "Finished";
+            result = s.found >= 0 ? "FOUND at index " + std::to_string(s.found) + "  |  " + std::to_string(s.comparisons) + " comparison(s)"
+                                  : "NOT FOUND  |  " + std::to_string(s.comparisons) + " comparison(s)";
+        }
+    }
+    void update(float dt) {
+        if (!running) return;
+        timer += dt;
+        if (timer >= 1.1f - speed * 0.1f) { timer = 0.0; advance(); }
+    }
+};
+
+// ---------- chart ----------
+void drawChart(App& app, Rectangle card) {
+    roundRect(card, 14, kPanel);
+    text("ARRAY VISUALISATION", card.x + 20, card.y + 14, 15, kMuted, true);
+    const std::vector<int>& d = app.data;
+    int n = static_cast<int>(d.size());
+    if (n == 0) return;
+    const Step* s = app.current >= 0 ? &app.trace[app.current] : nullptr;
+    float px = card.x + 20, pw = card.width - 40, baseline = card.y + 272, maxH = 180, minH = 24;
+    float lo = static_cast<float>(d.front()), hi = static_cast<float>(d.back());
+    float span = hi == lo ? 1.0f : hi - lo, slot = pw / n, barW = slot * 0.74f;
+    auto heightOf = [&](float v) { return minH + (v - lo) / span * (maxH - minH); };
+
+    // dashed target line: shows where the searched value sits relative to the data
+    char* end = nullptr;
+    long tv = std::strtol(app.targetBuf, &end, 10);
+    bool validTarget = app.targetBuf[0] != '\0' && *end == '\0';
+    float lineY = 0;
+    if (validTarget) {
+        lineY = baseline - heightOf(std::max(lo, std::min(hi, static_cast<float>(tv))));
+        for (float x = px; x < px + pw; x += 14) DrawLineEx({x, lineY}, {x + 7, lineY}, 2, Fade(kTargetC, 0.8f));
+    }
+
+    app.shown.resize(n, kRange);
+    for (int i = 0; i < n; ++i) {
+        Color want = kRange;
+        bool probe = false, found = false;
+        if (s) {
+            if (s->found >= 0 && i == s->found) { want = kFound; found = true; }
+            else if (i == s->pos) { want = kProbe; probe = true; }
+            else if (i < s->low || i > s->high) want = kDiscard;
+        }
+        app.shown[i] = lerpColor(app.shown[i], want, 0.18f);  // smooth colour transition
+        float cx = px + (i + 0.5f) * slot, h = heightOf(static_cast<float>(d[i]));
+        Rectangle bar = {cx - barW / 2, baseline - h, barW, h};
+        if (probe || found) roundRect({bar.x - 4, bar.y - 4, bar.width + 8, bar.height + 8}, 10, Fade(want, 0.25f));
+        roundRect(bar, std::min(8.0f, barW / 3), app.shown[i]);
+        if (n <= 45) textCentered(std::to_string(d[i]), cx, bar.y - 24, n <= 24 ? 17 : 12, kText, true);
+        if (n <= 30) textCentered(std::to_string(i), cx, baseline + 5, 14, kMuted);
+        if (probe) DrawTriangle({cx - 8, bar.y - 52}, {cx, bar.y - 42}, {cx + 8, bar.y - 52}, kProbe);  // probe arrow
+    }
+    if (s && s->found == kNotDone) {  // low / high range markers
+        auto marker = [&](int idx, const char* label, Color c, float dy) {
+            if (idx < 0 || idx >= n || n > 30) return;
+            float cx = px + (idx + 0.5f) * slot, y = baseline + 24;
+            DrawTriangle({cx - 7, y + 9}, {cx + 7, y + 9}, {cx, y}, c);
+            textCentered(label, cx, y + 11 + dy, 14, c, true);
+        };
+        if (s->low == s->high) marker(s->low, "low=high", {56, 189, 248, 255}, 0);
+        else { marker(s->low, "low", {56, 189, 248, 255}, 0); marker(s->high, "high", {244, 114, 182, 255}, 0); }
+    }
+    if (validTarget) {  // target label pill
+        std::string label = "target = " + std::to_string(tv);
+        float w = textWidth(label, 15, true) + 20;
+        Rectangle pill = {px, lineY - 30, w, 24};
+        roundRect(pill, 12, Fade(kBg, 0.9f));
+        textCentered(label, pill.x + w / 2, pill.y + 3, 15, kTargetC, true);
+    }
+}
+
+void loadFonts() {
+    const char* regular[] = {"C:/Windows/Fonts/segoeui.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
+                             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"};
+    const char* bold[] = {"C:/Windows/Fonts/segoeuib.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+                          "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"};
+    gFont = GetFontDefault();
+    gBold = gFont;
+    for (const char* p : regular) if (FileExists(p)) { gFont = LoadFontEx(p, 40, nullptr, 0); break; }
+    gBold = gFont;
+    for (const char* p : bold) if (FileExists(p)) { gBold = LoadFontEx(p, 40, nullptr, 0); break; }
+    SetTextureFilter(gFont.texture, TEXTURE_FILTER_BILINEAR);
+    SetTextureFilter(gBold.texture, TEXTURE_FILTER_BILINEAR);
+}
+
+void styleGui() {  // dark theme for the raygui text boxes
+    GuiSetFont(gFont);
+    GuiSetStyle(DEFAULT, TEXT_SIZE, 19);
+    GuiSetStyle(DEFAULT, BACKGROUND_COLOR, ColorToInt(kBg));
+    const int props[][2] = {{BORDER_COLOR_NORMAL, 0}, {BASE_COLOR_NORMAL, 1}, {TEXT_COLOR_NORMAL, 2},
+                            {BORDER_COLOR_FOCUSED, 3}, {BASE_COLOR_FOCUSED, 1}, {TEXT_COLOR_FOCUSED, 2},
+                            {BORDER_COLOR_PRESSED, 3}, {BASE_COLOR_PRESSED, 4}, {TEXT_COLOR_PRESSED, 2}};
+    const Color pal[] = {kPanel2, kBg, kText, kAccent, {30, 27, 75, 255}};
+    for (const auto& p : props) GuiSetStyle(DEFAULT, p[0], ColorToInt(pal[p[1]]));
+}
+
+Color statusColour(const std::string& s) {
+    if (s == "Running") return {34, 197, 94, 255};
+    if (s == "Paused") return {245, 158, 11, 255};
+    if (s == "Stepping") return {59, 130, 246, 255};
+    if (s == "Finished") return {168, 85, 247, 255};
+    return {100, 116, 139, 255};
+}
+
+void statTile(Rectangle r, const char* label, const std::string& value) {
+    roundRect(r, 12, kPanel);
+    text(label, r.x + 16, r.y + 10, 14, kMuted, true);
+    text(value, r.x + 16, r.y + 28, 30, kText, true);
+}
+
+}  // namespace
+
+int main() {
+    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
+    InitWindow(kW, kH, "Interpolation Search Visualiser - Group 9");
+    SetTargetFPS(60);
+    loadFonts();
+    styleGui();
+    App app;
+
+    while (!WindowShouldClose()) {
+        app.update(GetFrameTime());
+        Vector2 m = GetMousePosition();
+
+        BeginDrawing();
+        ClearBackground(kBg);
+
+        // header
+        DrawRectangle(0, 0, kW, 70, kPanel);
+        DrawRectangle(0, 0, 8, 70, kAccent);
+        text("Interpolation Search", 28, 8, 30, kText, true);
+        text("Group 9  |  CE/DS 373  |  Data Structures and Algorithms", 30, 44, 15, kMuted);
+        Rectangle pill = {kW - 28.0f - 140, 20, 140, 30};
+        roundRect(pill, 15, statusColour(app.status));
+        textCentered(app.status, pill.x + 70, pill.y + 4, 18, WHITE, true);
+
+        // control panel
+        roundRect({20, 82, kW - 40.0f, 104}, 14, kPanel);
+        Rectangle dataR = {112, 94, 520, 34}, targetR = {1042, 94, 130, 34};
+        if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {  // click outside a box ends editing
+            if (!CheckCollisionPointRec(m, dataR)) app.dataEdit = false;
+            if (!CheckCollisionPointRec(m, targetR)) app.targetEdit = false;
+        }
+        text("Dataset", 36, 99, 17, kMuted, true);
+        if (GuiTextBox(dataR, app.dataBuf, sizeof(app.dataBuf), app.dataEdit)) app.dataEdit = !app.dataEdit;
+        if (button({644, 94, 134, 34}, "Apply custom", kAccent)) app.applyCustom();
+        if (button({786, 94, 90, 34}, "Random", kPanel2)) app.randomize();
+        if (button({884, 94, 90, 34}, "Default", kPanel2)) { app.notice = ""; app.setData(kDefaultData, kDefaultTarget); }
+        text("Target", 988, 99, 17, kMuted, true);
+        if (GuiTextBox(targetR, app.targetBuf, sizeof(app.targetBuf), app.targetEdit)) app.targetEdit = !app.targetEdit;
+
+        bool canPause = app.built && !app.finished;
+        if (button({36, 138, 112, 38}, "Start", {22, 163, 74, 255})) {
+            if (app.finished) app.reset();
+            if (app.build()) { app.running = true; app.status = "Running"; }
+        }
+        if (button({156, 138, 112, 38}, app.running ? "Pause" : "Resume", {217, 119, 6, 255}, canPause)) {
+            app.running = !app.running;
+            app.status = app.running ? "Running" : "Paused";
+        }
+        if (button({276, 138, 112, 38}, "Step", {79, 70, 229, 255})) {
+            if (app.finished) app.reset();
+            if (app.build()) { app.running = false; app.status = "Stepping"; app.advance(); }
+        }
+        if (button({396, 138, 112, 38}, "Reset", kPanel2)) app.reset();
+
+        // speed slider (custom widget)
+        Rectangle track = {640, 152, 260, 10};
+        text("Speed", 516, 146, 17, kMuted, true);
+        Rectangle hit = {track.x - 10, track.y - 12, track.width + 20, track.height + 24};
+        if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && CheckCollisionPointRec(m, hit)) app.sliderDrag = true;
+        if (!IsMouseButtonDown(MOUSE_LEFT_BUTTON)) app.sliderDrag = false;
+        if (app.sliderDrag) app.speed = 1.0f + std::max(0.0f, std::min(1.0f, (m.x - track.x) / track.width)) * 9.0f;
+        float frac = (app.speed - 1.0f) / 9.0f;
+        roundRect(track, 5, kPanel2);
+        roundRect({track.x, track.y, track.width * frac, track.height}, 5, kAccent);
+        DrawCircle(static_cast<int>(track.x + track.width * frac), static_cast<int>(track.y + 5), 11, WHITE);
+        text("slow", 592, 147, 14, kMuted);
+        text("fast", 912, 147, 14, kMuted);
+
+        // chart
+        drawChart(app, {20, 198, kW - 40.0f, 322});
+
+        // operation card
+        roundRect({20, 532, 620, 134}, 14, kPanel);
+        text("CURRENT OPERATION", 40, 544, 14, kMuted, true);
+        float ly = 568;
+        for (const std::string& line : wrap(app.operation, 19, 580)) { text(line, 40, ly, 19, kText); ly += 25; }
+        text("pos = low + (target - arr[low]) * (high - low) / (arr[high] - arr[low])", 40, 640, 14, kTargetC);
+
+        // stats and result
+        int comps = app.current >= 0 ? app.trace[app.current].comparisons : 0;
+        statTile({652, 532, 168, 64}, "COMPARISONS", std::to_string(comps));
+        statTile({832, 532, 168, 64}, "STEPS", std::to_string(app.current + 1));
+        statTile({1012, 532, 168, 64}, "ELEMENTS", std::to_string(app.data.size()));
+        Rectangle banner = {652, 608, 528, 58};
+        bool found = app.result.rfind("FOUND", 0) == 0;
+        roundRect(banner, 12, app.result.empty() ? kPanel : (found ? Color{22, 101, 52, 255} : Color{127, 29, 29, 255}));
+        if (!app.result.empty()) DrawRectangleRoundedLinesEx(banner, 0.2f, 10, 2, found ? kFound : Color{239, 68, 68, 255});
+        textCentered(app.result.empty() ? "Result will appear here" : app.result, banner.x + banner.width / 2, banner.y + 16, 24,
+                     app.result.empty() ? kMuted : WHITE, !app.result.empty());
+
+        // legend and notices
+        const struct { Color c; const char* label; } legend[] = {{kRange, "In range"}, {kDiscard, "Discarded"}, {kProbe, "Probe"},
+                                                                 {kFound, "Found"}, {kTargetC, "Target value"}};
+        float lx = 24;
+        for (const auto& item : legend) {
+            DrawCircle(static_cast<int>(lx + 6), 688, 6, item.c);
+            text(item.label, lx + 18, 679, 15, kMuted);
+            lx += 40 + textWidth(item.label, 15);
+        }
+        if (!app.notice.empty()) text(app.notice, 24, 705, 16, {252, 165, 165, 255});
+
+        EndDrawing();
+    }
+    CloseWindow();
+    return 0;
+}
