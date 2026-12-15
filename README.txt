@@ -3,13 +3,14 @@
   |_ _| \ | |_   _| __| _ \ _ \/ _ \| |    /_\_   _|_ _/ _ \| \| |
    | ||  \| | | | | _||   /  _/ (_) | |__ / _ \| |  | | (_) | .` |
   |___|_|\__| |_| |___|_|_\_|  \___/|____/_/ \_\_| |___\___/|_|\_|
-                  SEARCH VISUALISER  |  CE/DS 373  |  GROUP 9
+                  SEARCH VISUALISER  |  CE 373  |  GROUP 9
 ================================================================================
 
 PROJECT TITLE     : Interpolation Search Algorithm & Interactive Visualiser
 SCHOOL            : University of Mines and Technology (UMaT), Tarkwa
 DEPARTMENT        : Computing and Data Analytics
-COURSE            : CE/DS 373 - Data Structures and Algorithms (Searching)
+PROGRAMME         : Computer Science and Engineering
+COURSE            : CE 373 - Data Structures and Algorithms (Searching)
 LECTURER          : Emmanuel Asante
 GROUP             : Group 9
 LANGUAGE / STD    : C++17 (GCC 9+, Clang 10+, or MSVC 2019+)
@@ -47,7 +48,7 @@ Key highlights:
     formatting, +-1,000,000,000 value bounds, and ascending-order checks.
   * Interactive Visualiser (interpolation_gui): Real-time bar chart animation,
     step-by-step execution, live probe formula trace, custom/random datasets,
-    and custom dark-mode branding with embedded app icon and header logo.
+    and custom light/dark theming with embedded app icon and UMaT branding.
   * Verification & Benchmarking: 30 automated unit/validation tests and
     uniform vs. skewed comparative benchmarks against Binary and Linear Search.
 
@@ -202,10 +203,5 @@ Known Limitations:
   * Chart readability thresholds: bar value labels hide when n > 45, and bar
     index / low / high markers hide when n > 30 to avoid overlapping text.
 
-Pre-Submission Action Items (for Group 9):
-  [ ] Fill in Programme name on the Report cover page and actual member
-      contributions/signatures in Group_Contributions.docx.
-  [ ] Verify build and execution on a second computer using Section 5 steps.
-  [ ] Confirm Report/, Presentation/, Screenshots/, and Group_Contributions.docx
-      are populated inside Group09_InterpolationSearch.zip before uploading.
+ 
 ================================================================================

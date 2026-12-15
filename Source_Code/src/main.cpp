@@ -1,5 +1,5 @@
-// main.cpp - Interpolation Search Visualiser (CE/DS 373, Group 9)
-// GUI: raylib + raygui (dark theme, custom-drawn widgets). Language: C++17.
+// main.cpp - Interpolation Search Visualiser (CE 373, Group 9)
+// GUI: raylib + raygui (light/white default theme with dark toggle). Language: C++17.
 #include <algorithm>
 #include <cstring>
 #include <random>
@@ -22,10 +22,37 @@ const std::vector<int> kDefaultData = {3, 8, 14, 21, 27, 35, 42, 50, 58, 66, 73,
 const int kDefaultTarget = 66;
 const int kW = 1200, kH = 740;
 
-const Color kBg = {15, 23, 42, 255}, kPanel = {30, 41, 59, 255}, kPanel2 = {51, 65, 85, 255};
-const Color kText = {226, 232, 240, 255}, kMuted = {148, 163, 184, 255};
-const Color kRange = {59, 130, 246, 255}, kDiscard = {71, 85, 105, 255}, kProbe = {251, 146, 60, 255};
-const Color kFound = {34, 197, 94, 255}, kTargetC = {250, 204, 21, 255}, kAccent = {99, 102, 241, 255};
+const Color kRange = {37, 99, 235, 255}, kProbe = {249, 115, 22, 255};
+const Color kFound = {22, 163, 74, 255}, kAccent = {79, 70, 229, 255};
+
+bool gDark = false;
+Color kBg, kPanel, kPanel2, kBorder, kText, kMuted, kDiscard, kTargetC, kSecBtnText, kNoticeC;
+
+void applyThemePalette() {
+    if (gDark) {
+        kBg = {15, 23, 42, 255};
+        kPanel = {30, 41, 59, 255};
+        kPanel2 = {51, 65, 85, 255};
+        kBorder = {51, 65, 85, 255};
+        kText = {226, 232, 240, 255};
+        kMuted = {148, 163, 184, 255};
+        kDiscard = {71, 85, 105, 255};
+        kTargetC = {250, 204, 21, 255};
+        kSecBtnText = WHITE;
+        kNoticeC = {252, 165, 165, 255};
+    } else {
+        kBg = {255, 255, 255, 255};
+        kPanel = {248, 250, 252, 255};
+        kPanel2 = {226, 232, 240, 255};
+        kBorder = {203, 213, 225, 255};
+        kText = {15, 23, 42, 255};
+        kMuted = {71, 85, 105, 255};
+        kDiscard = {148, 163, 184, 255};
+        kTargetC = {180, 83, 9, 255};
+        kSecBtnText = {15, 23, 42, 255};
+        kNoticeC = {185, 28, 28, 255};
+    }
+}
 
 Font gFont, gBold;
 Texture2D gLogo{}, gUmatLogo{};
@@ -44,6 +71,12 @@ void textCentered(const std::string& s, float cx, float y, float size, Color c, 
 void roundRect(Rectangle r, float radius, Color c) {
     DrawRectangleRounded(r, std::min(1.0f, 2 * radius / std::min(r.width, r.height)), 10, c);
 }
+void cardBox(Rectangle r, float radius = 14.0f) {
+    roundRect(r, radius, kPanel);
+    if (!gDark) {
+        DrawRectangleRoundedLinesEx(r, std::min(1.0f, 2 * radius / std::min(r.width, r.height)), 10, 1.0f, kBorder);
+    }
+}
 Color lerpColor(Color a, Color b, float t) {
     return {static_cast<unsigned char>(a.r + (b.r - a.r) * t), static_cast<unsigned char>(a.g + (b.g - a.g) * t),
             static_cast<unsigned char>(a.b + (b.b - a.b) * t), 255};
@@ -61,12 +94,15 @@ std::vector<std::string> wrap(const std::string& s, float size, float maxW) {
     return lines;
 }
 // Rounded button with hover/press feedback; returns true when clicked.
-bool button(Rectangle r, const char* label, Color base, bool enabled = true) {
+bool button(Rectangle r, const char* label, Color base, bool enabled = true, Color textCol = WHITE, float fontSize = 19) {
     Vector2 m = GetMousePosition();
     bool hot = enabled && CheckCollisionPointRec(m, r);
-    Color c = !enabled ? lerpColor(kPanel, base, 0.3f) : hot ? (IsMouseButtonDown(MOUSE_LEFT_BUTTON) ? ColorBrightness(base, -0.2f) : ColorBrightness(base, 0.15f)) : base;
+    Color c = !enabled ? lerpColor(kPanel, base, 0.28f)
+                       : hot ? (IsMouseButtonDown(MOUSE_LEFT_BUTTON) ? ColorBrightness(base, -0.15f)
+                                                                      : ColorBrightness(base, gDark ? 0.15f : -0.07f))
+                             : base;
     roundRect(r, 9, c);
-    textCentered(label, r.x + r.width / 2, r.y + r.height / 2 - 10, 19, enabled ? WHITE : kMuted, true);
+    textCentered(label, r.x + r.width / 2, r.y + r.height / 2 - fontSize * 0.52f, fontSize, enabled ? textCol : kMuted, true);
     return hot && IsMouseButtonReleased(MOUSE_LEFT_BUTTON);
 }
 
@@ -170,7 +206,7 @@ struct App {
 
 // ---------- chart ----------
 void drawChart(App& app, Rectangle card) {
-    roundRect(card, 14, kPanel);
+    cardBox(card, 14);
     text("ARRAY VISUALISATION", card.x + 20, card.y + 14, 15, kMuted, true);
     const std::vector<int>& d = app.data;
     int n = static_cast<int>(d.size());
@@ -216,14 +252,17 @@ void drawChart(App& app, Rectangle card) {
             DrawTriangle({cx - 7, y + 9}, {cx + 7, y + 9}, {cx, y}, c);
             textCentered(label, cx, y + 11 + dy, 14, c, true);
         };
-        if (s->low == s->high) marker(s->low, "low=high", {56, 189, 248, 255}, 0);
-        else { marker(s->low, "low", {56, 189, 248, 255}, 0); marker(s->high, "high", {244, 114, 182, 255}, 0); }
+        Color lowC = gDark ? Color{56, 189, 248, 255} : Color{2, 132, 199, 255};
+        Color highC = gDark ? Color{244, 114, 182, 255} : Color{219, 39, 119, 255};
+        if (s->low == s->high) marker(s->low, "low=high", lowC, 0);
+        else { marker(s->low, "low", lowC, 0); marker(s->high, "high", highC, 0); }
     }
     if (validTarget) {  // target label pill
         std::string label = "target = " + std::to_string(tv);
         float w = textWidth(label, 15, true) + 20;
         Rectangle pill = {px, lineY - 30, w, 24};
-        roundRect(pill, 12, Fade(kBg, 0.9f));
+        roundRect(pill, 12, Fade(gDark ? kBg : WHITE, 0.95f));
+        if (!gDark) DrawRectangleRoundedLinesEx(pill, 1.0f, 8, 1.0f, Fade(kTargetC, 0.6f));
         textCentered(label, pill.x + w / 2, pill.y + 3, 15, kTargetC, true);
     }
 }
@@ -285,27 +324,27 @@ void loadFonts() {
     SetTextureFilter(gBold.texture, TEXTURE_FILTER_BILINEAR);
 }
 
-void styleGui() {  // dark theme for the raygui text boxes
+void styleGui() {  // theme for the raygui text boxes
     GuiSetFont(gFont);
     GuiSetStyle(DEFAULT, TEXT_SIZE, 19);
     GuiSetStyle(DEFAULT, BACKGROUND_COLOR, ColorToInt(kBg));
     const int props[][2] = {{BORDER_COLOR_NORMAL, 0}, {BASE_COLOR_NORMAL, 1}, {TEXT_COLOR_NORMAL, 2},
                             {BORDER_COLOR_FOCUSED, 3}, {BASE_COLOR_FOCUSED, 1}, {TEXT_COLOR_FOCUSED, 2},
                             {BORDER_COLOR_PRESSED, 3}, {BASE_COLOR_PRESSED, 4}, {TEXT_COLOR_PRESSED, 2}};
-    const Color pal[] = {kPanel2, kBg, kText, kAccent, {30, 27, 75, 255}};
+    const Color pal[] = {kBorder, kBg, kText, kAccent, gDark ? Color{30, 27, 75, 255} : Color{238, 242, 255, 255}};
     for (const auto& p : props) GuiSetStyle(DEFAULT, p[0], ColorToInt(pal[p[1]]));
 }
 
 Color statusColour(const std::string& s) {
-    if (s == "Running") return {34, 197, 94, 255};
-    if (s == "Paused") return {245, 158, 11, 255};
-    if (s == "Stepping") return {59, 130, 246, 255};
-    if (s == "Finished") return {168, 85, 247, 255};
+    if (s == "Running") return {22, 163, 74, 255};
+    if (s == "Paused") return {217, 119, 6, 255};
+    if (s == "Stepping") return {37, 99, 235, 255};
+    if (s == "Finished") return {147, 51, 234, 255};
     return {100, 116, 139, 255};
 }
 
 void statTile(Rectangle r, const char* label, const std::string& value) {
-    roundRect(r, 12, kPanel);
+    cardBox(r, 12);
     text(label, r.x + 16, r.y + 10, 14, kMuted, true);
     text(value, r.x + 16, r.y + 28, 30, kText, true);
 }
@@ -316,6 +355,7 @@ int main() {
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
     InitWindow(kW, kH, "Interpolation Search Visualiser - Group 9");
     SetTargetFPS(60);
+    applyThemePalette();
     loadLogo();
     loadFonts();
     styleGui();
@@ -330,12 +370,18 @@ int main() {
 
         // header
         DrawRectangle(0, 0, kW, 70, kPanel);
+        if (!gDark) DrawLineEx({0, 70}, {static_cast<float>(kW), 70}, 1.0f, kBorder);
         DrawRectangle(0, 0, 8, 70, kAccent);
         drawLogo({22, 12, 46, 46});
         text("Interpolation Search", 80, 8, 30, kText, true);
-        text("University of Mines and Technology (UMaT)  |  Group 9  |  CE/DS 373", 82, 44, 15, kMuted);
+        text("University of Mines and Technology (UMaT)  |  Group 9  |  CE 373", 82, 44, 15, kMuted);
+        if (button({kW - 318.0f, 19, 80, 32}, gDark ? "Light" : "Dark", kPanel2, true, kSecBtnText, 16)) {
+            gDark = !gDark;
+            applyThemePalette();
+            styleGui();
+        }
         if (gHasUmatLogo) {
-            roundRect({kW - 226.0f, 11, 48, 48}, 10, Fade(WHITE, 0.92f));
+            if (gDark) roundRect({kW - 226.0f, 11, 48, 48}, 10, Fade(WHITE, 0.92f));
             DrawTexturePro(gUmatLogo,
                            {0, 0, static_cast<float>(gUmatLogo.width), static_cast<float>(gUmatLogo.height)},
                            {kW - 223.0f, 14, 42, 42}, {0, 0}, 0.0f, WHITE);
@@ -345,7 +391,7 @@ int main() {
         textCentered(app.status, pill.x + 70, pill.y + 4, 18, WHITE, true);
 
         // control panel
-        roundRect({20, 82, kW - 40.0f, 104}, 14, kPanel);
+        cardBox({20, 82, kW - 40.0f, 104}, 14);
         Rectangle dataR = {112, 94, 520, 34}, targetR = {1042, 94, 130, 34};
         if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {  // click outside a box ends editing
             if (!CheckCollisionPointRec(m, dataR)) app.dataEdit = false;
@@ -354,8 +400,8 @@ int main() {
         text("Dataset", 36, 99, 17, kMuted, true);
         if (GuiTextBox(dataR, app.dataBuf, sizeof(app.dataBuf), app.dataEdit)) app.dataEdit = !app.dataEdit;
         if (button({644, 94, 134, 34}, "Apply custom", kAccent)) app.applyCustom();
-        if (button({786, 94, 90, 34}, "Random", kPanel2)) app.randomize();
-        if (button({884, 94, 90, 34}, "Default", kPanel2)) { app.notice = ""; app.setData(kDefaultData, kDefaultTarget); }
+        if (button({786, 94, 90, 34}, "Random", kPanel2, true, kSecBtnText)) app.randomize();
+        if (button({884, 94, 90, 34}, "Default", kPanel2, true, kSecBtnText)) { app.notice = ""; app.setData(kDefaultData, kDefaultTarget); }
         text("Target", 988, 99, 17, kMuted, true);
         if (GuiTextBox(targetR, app.targetBuf, sizeof(app.targetBuf), app.targetEdit)) app.targetEdit = !app.targetEdit;
 
@@ -372,7 +418,7 @@ int main() {
             if (app.finished) app.reset();
             if (app.build()) { app.running = false; app.status = "Stepping"; app.advance(); }
         }
-        if (button({396, 138, 112, 38}, "Reset", kPanel2)) app.reset();
+        if (button({396, 138, 112, 38}, "Reset", kPanel2, true, kSecBtnText)) app.reset();
 
         // speed slider (custom widget)
         Rectangle track = {640, 152, 260, 10};
@@ -384,7 +430,8 @@ int main() {
         float frac = (app.speed - 1.0f) / 9.0f;
         roundRect(track, 5, kPanel2);
         roundRect({track.x, track.y, track.width * frac, track.height}, 5, kAccent);
-        DrawCircle(static_cast<int>(track.x + track.width * frac), static_cast<int>(track.y + 5), 11, WHITE);
+        DrawCircle(static_cast<int>(track.x + track.width * frac), static_cast<int>(track.y + 5), 11, kAccent);
+        DrawCircle(static_cast<int>(track.x + track.width * frac), static_cast<int>(track.y + 5), 7, WHITE);
         text("slow", 592, 147, 14, kMuted);
         text("fast", 912, 147, 14, kMuted);
 
@@ -392,7 +439,7 @@ int main() {
         drawChart(app, {20, 198, kW - 40.0f, 322});
 
         // operation card
-        roundRect({20, 532, 620, 134}, 14, kPanel);
+        cardBox({20, 532, 620, 134}, 14);
         text("CURRENT OPERATION", 40, 544, 14, kMuted, true);
         float ly = 568;
         for (const std::string& line : wrap(app.operation, 19, 580)) { text(line, 40, ly, 19, kText); ly += 25; }
@@ -405,8 +452,12 @@ int main() {
         statTile({1012, 532, 168, 64}, "ELEMENTS", std::to_string(app.data.size()));
         Rectangle banner = {652, 608, 528, 58};
         bool found = app.result.rfind("FOUND", 0) == 0;
-        roundRect(banner, 12, app.result.empty() ? kPanel : (found ? Color{22, 101, 52, 255} : Color{127, 29, 29, 255}));
-        if (!app.result.empty()) DrawRectangleRoundedLinesEx(banner, 0.2f, 10, 2, found ? kFound : Color{239, 68, 68, 255});
+        if (app.result.empty()) {
+            cardBox(banner, 12);
+        } else {
+            roundRect(banner, 12, found ? Color{22, 101, 52, 255} : Color{185, 28, 28, 255});
+            DrawRectangleRoundedLinesEx(banner, 0.2f, 10, 2, found ? kFound : Color{239, 68, 68, 255});
+        }
         textCentered(app.result.empty() ? "Result will appear here" : app.result, banner.x + banner.width / 2, banner.y + 16, 24,
                      app.result.empty() ? kMuted : WHITE, !app.result.empty());
 
@@ -419,7 +470,7 @@ int main() {
             text(item.label, lx + 18, 679, 15, kMuted);
             lx += 40 + textWidth(item.label, 15);
         }
-        if (!app.notice.empty()) text(app.notice, 24, 705, 16, {252, 165, 165, 255});
+        if (!app.notice.empty()) text(app.notice, 24, 705, 16, kNoticeC);
 
         EndDrawing();
     }

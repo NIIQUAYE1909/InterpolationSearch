@@ -1,4 +1,4 @@
-// interpolation_search.hpp - core algorithms for CE/DS 373 Group 9 (Interpolation Search).
+// interpolation_search.hpp - core algorithms for CE 373 Group 9 (Interpolation Search).
 // No GUI code and no built-in search/sort functions are used here.
 #pragma once
 #include <cstddef>
