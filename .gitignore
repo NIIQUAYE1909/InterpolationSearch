@@ -8,11 +8,8 @@ build/
 CMakeFiles/
 CMakeCache.txt
 
-# Report, presentation & submission packages
-Report/
-Presentation/
-*.docx
-*.pptx
+# Contribution sheet & submission packages
+Group_Contributions.docx
 *.pdf
 *.zip
 
